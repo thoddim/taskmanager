@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Task Manager</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: #f0f2f5;
+            color: #333;
+        }
+
+        header {
+            background: #4f46e5;
+            color: white;
+            padding: 20px 40px;
+            font-size: 24px;
+            font-weight: bold;
+        }
+
+        .container {
+            max-width: 700px;
+            margin: 40px auto;
+            padding: 0 20px;
+        }
+
+        .card {
+            background: white;
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 24px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+
+        h2 {
+            margin-bottom: 16px;
+            font-size: 18px;
+            color: #4f46e5;
+        }
+
+        input, textarea, select {
+            width: 100%;
+            padding: 10px 14px;
+            margin-bottom: 12px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 14px;
+            font-family: inherit;
+            background: white;
+        }
+
+        input:focus, textarea:focus, select:focus {
+            outline: none;
+            border-color: #4f46e5;
+        }
+
+        textarea {
+            height: 80px;
+            resize: none;
+        }
+
+        .form-row {
+            display: flex;
+            gap: 12px;
+        }
+
+        .form-row > * {
+            flex: 1;
+        }
+
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: opacity 0.2s;
+        }
+
+        button:hover { opacity: 0.85; }
+
+        .btn-primary {
+            background: #4f46e5;
+            color: white;
+            width: 100%;
+        }
+
+        .btn-complete {
+            background: #10b981;
+            color: white;
+            padding: 6px 12px;
+            font-size: 12px;
+        }
+
+        .btn-delete {
+            background: #ef4444;
+            color: white;
+            padding: 6px 12px;
+            font-size: 12px;
+        }
+
+        .task-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 16px;
+            border: 1px solid #eee;
+            border-radius: 10px;
+            margin-bottom: 12px;
+            transition: background 0.2s;
+        }
+
+        .task-item.completed {
+            background: #f0fdf4;
+            border-color: #bbf7d0;
+        }
+
+        .task-info h3 {
+            font-size: 15px;
+            margin-bottom: 6px;
+        }
+
+        .task-info h3.completed-text {
+            text-decoration: line-through;
+            color: #aaa;
+        }
+
+        .task-info p {
+            font-size: 13px;
+            color: #888;
+            margin-bottom: 6px;
+        }
+
+        .task-meta {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .badge {
+            padding: 3px 10px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        .badge-HIGH { background: #fee2e2; color: #ef4444; }
+        .badge-MEDIUM { background: #fef9c3; color: #ca8a04; }
+        .badge-LOW { background: #dbeafe; color: #3b82f6; }
+
+        .due-date {
+            font-size: 12px;
+            color: #888;
+        }
+
+        .due-date.overdue {
+            color: #ef4444;
+            font-weight: 600;
+        }
+
+        .task-actions {
+            display: flex;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        .error {
+            color: #ef4444;
+            font-size: 13px;
+            margin-bottom: 10px;
+        }
+
+        .empty {
+            text-align: center;
+            color: #aaa;
+            padding: 20px;
+        }
+    </style>
+</head>
+<body>
+
+<header>📝 Task Manager</header>
+
+<div class="container">
+
+    <!-- Create Task Form -->
+    <div class="card">
+        <h2>New Task</h2>
+        <input type="text" id="titleInput" placeholder="Task title *" />
+        <p class="error" id="titleError"></p>
+        <textarea id="descInput" placeholder="Description (optional)"></textarea>
+        <div class="form-row">
+            <select id="priorityInput">
+                <option value="">-- Priority --</option>
+                <option value="LOW">🔵 Low</option>
+                <option value="MEDIUM">🟡 Medium</option>
+                <option value="HIGH">🔴 High</option>
+            </select>
+            <input type="date" id="dueDateInput" />
+        </div>
+        <button class="btn-primary" onclick="createTask()">Add Task</button>
+    </div>
+
+    <!-- Task List -->
+    <div class="card">
+        <h2>My Tasks</h2>
+        <div id="taskList"></div>
+    </div>
+
+</div>
+
+<script>
+    const API = 'http://localhost:8080/api/tasks';
+
+    async function loadTasks() {
+        const response = await fetch(API);
+        const tasks = await response.json();
+        const list = document.getElementById('taskList');
+
+        if (tasks.length === 0) {
+            list.innerHTML = '<p class="empty">No tasks yet. Create one above!</p>';
+            return;
+        }
+
+        list.innerHTML = tasks.map(task => {
+            const isOverdue = task.dueDate && !task.completed && new Date(task.dueDate) < new Date();
+            const dueDateLabel = task.dueDate
+                ? `<span class="due-date ${isOverdue ? 'overdue' : ''}">
+                    ${isOverdue ? '⚠️ Overdue: ' : '📅 Due: '}${task.dueDate}
+                   </span>`
+                : '';
+
+            const priorityBadge = task.priority
+                ? `<span class="badge badge-${task.priority}">${task.priority}</span>`
+                : '';
+
+            return `
+                <div class="task-item ${task.completed ? 'completed' : ''}">
+                    <div class="task-info">
+                        <h3 class="${task.completed ? 'completed-text' : ''}">${task.title}</h3>
+                        <p>${task.description || 'No description'}</p>
+                        <div class="task-meta">
+                            ${priorityBadge}
+                            ${dueDateLabel}
+                        </div>
+                    </div>
+                    <div class="task-actions">
+                        ${!task.completed ? `
+                            <button class="btn-complete" onclick="completeTask(${task.id}, '${task.title}', '${task.description}', '${task.priority || ''}', '${task.dueDate || ''}')">✓ Done</button>
+                        ` : ''}
+                        <button class="btn-delete" onclick="deleteTask(${task.id})">✕ Delete</button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    async function createTask() {
+        const title = document.getElementById('titleInput').value;
+        const description = document.getElementById('descInput').value;
+        const priority = document.getElementById('priorityInput').value;
+        const dueDate = document.getElementById('dueDateInput').value;
+        const errorEl = document.getElementById('titleError');
+
+        errorEl.textContent = '';
+
+        const body = { title, description };
+        if (priority) body.priority = priority;
+        if (dueDate) body.dueDate = dueDate;
+
+        const response = await fetch(API, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        });
+
+        if (!response.ok) {
+            const errors = await response.json();
+            errorEl.textContent = errors.title || 'Something went wrong';
+            return;
+        }
+
+        document.getElementById('titleInput').value = '';
+        document.getElementById('descInput').value = '';
+        document.getElementById('priorityInput').value = '';
+        document.getElementById('dueDateInput').value = '';
+        loadTasks();
+    }
+
+    async function completeTask(id, title, description, priority, dueDate) {
+        const body = { title, description, completed: true };
+        if (priority) body.priority = priority;
+        if (dueDate) body.dueDate = dueDate;
+
+        await fetch(`${API}/${id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        });
+        loadTasks();
+    }
+
+    async function deleteTask(id) {
+        await fetch(`${API}/${id}`, { method: 'DELETE' });
+        loadTasks();
+    }
+
+    loadTasks();
+</script>
+
+</body>
+</html>
